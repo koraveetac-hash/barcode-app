@@ -64,6 +64,15 @@
 
   <!-- กล้อง -->
   <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <div>
+        <label for="shapeSelect">รูปร่างกรอบสแกน</label>
+        <select id="shapeSelect">
+          <option value="rect">สี่เหลี่ยมผืนผ้า (เหมาะกับบาร์โค้ด)</option>
+          <option value="square">สี่เหลี่ยมจัตุรัส (เหมาะกับ QR)</option>
+        </select>
+      </div>
+    </div>
     <div id="reader"></div>
     <div class="row" style="margin-top:10px">
       <button id="camBtn">เปิดกล้องสแกน</button>
@@ -254,6 +263,20 @@
   });
 
   // ---------- กล้อง ----------
+  const SHAPE_KEY = "barcode-app-shape";
+  function getShape() {
+    return localStorage.getItem(SHAPE_KEY) === "square" ? "square" : "rect";
+  }
+  const shapeSelect = document.getElementById("shapeSelect");
+  shapeSelect.value = getShape();
+  shapeSelect.addEventListener("change", async e => {
+    try { localStorage.setItem(SHAPE_KEY, e.target.value); } catch (err) {}
+    if (camRunning) {
+      await stopCamera();
+      startCamera();
+    }
+  });
+
   async function startCamera() {
     if (typeof Html5Qrcode === "undefined") {
       showStatus("โหลดตัวอ่านบาร์โค้ดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่", "err");
@@ -261,12 +284,19 @@
     }
     if (!html5Qr) html5Qr = new Html5Qrcode("reader");
     // รองรับทั้ง QR Code และบาร์โค้ดทั่วไป; กรอบสแกนเป็นสี่เหลี่ยมจัตุรัสเพื่อให้ QR อยู่ในกรอบพอดี
+    const shape = getShape();
     const F = Html5QrcodeSupportedFormats;
     const cfg = {
       fps: 10,
       formatsToSupport: [F.QR_CODE, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.CODABAR, F.DATA_MATRIX],
-      // กรอบใหญ่ขึ้น รองรับทั้งบาร์โค้ดแนวนอนและ QR
-      qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(h * 0.6) }),
+      // รูปร่างกรอบตามที่ผู้ใช้เลือก: ผืนผ้า (บาร์โค้ด) หรือจัตุรัส (QR)
+      qrbox: (w, h) => {
+        if (shape === "square") {
+          const side = Math.floor(Math.min(w, h) * 0.8);
+          return { width: side, height: side };
+        }
+        return { width: Math.floor(w * 0.9), height: Math.floor(h * 0.6) };
+      },
       // ขอความละเอียดสูงและโฟกัสต่อเนื่อง เพื่อให้ตัวเลขและเส้นบาร์ชัดขึ้น
       videoConstraints: {
         facingMode: "environment",
