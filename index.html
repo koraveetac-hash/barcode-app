@@ -261,9 +261,14 @@
     const cfg = {
       fps: 10,
       formatsToSupport: [F.QR_CODE, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.CODABAR, F.DATA_MATRIX],
-      qrbox: (w, h) => {
-        const side = Math.floor(Math.min(w, h) * 0.75);
-        return { width: side, height: side };
+      // กรอบใหญ่ขึ้น รองรับทั้งบาร์โค้ดแนวนอนและ QR
+      qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(h * 0.6) }),
+      // ขอความละเอียดสูงและโฟกัสต่อเนื่อง เพื่อให้ตัวเลขและเส้นบาร์ชัดขึ้น
+      videoConstraints: {
+        facingMode: "environment",
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        advanced: [{ focusMode: "continuous" }]
       }
     };
     try {
