@@ -36,10 +36,16 @@
   td.code { font-family: ui-monospace, Menlo, Consolas, monospace; word-break:break-all; }
   .muted { color:var(--muted); font-size:13px; }
   .hint { font-size:13px; color:var(--muted); margin-top:6px; }
+  #toast { position:fixed; top:70px; left:50%; transform:translateX(-50%) translateY(-20px); width:calc(100% - 32px); max-width:420px; background:var(--ok); color:#fff; border-radius:14px; padding:14px 16px; box-shadow:0 8px 24px rgba(0,0,0,.25); text-align:center; opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:20; }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  #toast.warn { background:var(--warn); }
+  #toast .t1 { font-size:20px; font-weight:700; }
+  #toast .t2 { font-size:14px; margin-top:4px; word-break:break-all; opacity:.95; }
 </style>
 </head>
 <body>
 <header><h1>สแกนบาร์โค้ดเป็น Excel</h1></header>
+<div id="toast" role="status" aria-live="assertive"><div class="t1"></div><div class="t2"></div></div>
 
 <div class="wrap">
 
@@ -145,6 +151,18 @@
     statusTimer = setTimeout(() => { box.className = "status"; }, kind === "warn" || kind === "err" ? 4000 : 2000);
   }
 
+  let toastTimer = null;
+  function showToast(title, detail, kind) {
+    const el = document.getElementById("toast");
+    el.className = kind === "warn" ? "warn" : "";
+    el.querySelector(".t1").textContent = title;
+    el.querySelector(".t2").textContent = detail || "";
+    void el.offsetWidth; // รีสตาร์ท transition
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), kind === "warn" ? 3000 : 1300);
+  }
+
   function beep(kind) {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -207,7 +225,8 @@
     const p = current();
     const dup = p.items.find(it => it.code === code);
     if (dup) {
-      showStatus(`รหัส ${code} มีในโปรเจกต์นี้แล้ว (สแกนเมื่อ ${fmtTime(dup.time)}) ไม่บันทึกซ้ำ`, "warn");
+      showToast("ซ้ำ ไม่บันทึก", `${code} สแกนไปแล้ว ${fmtTime(dup.time).slice(11)}`, "warn");
+      showStatus(`รหัส ${code} มีในโปรเจกต์นี้แล้ว ไม่บันทึกซ้ำ`, "warn");
       beep("warn");
       return false;
     }
@@ -216,6 +235,7 @@
     save();
     renderAll();
     document.getElementById("noteInput").value = "";
+    showToast("✓ สแกนสำเร็จ", code, "ok");
     showStatus(`บันทึกแล้ว: ${code}`, "ok");
     beep("ok");
     return true;
