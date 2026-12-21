@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1f6feb">
+<link rel="manifest" href="manifest.json">
+<title>สแกนบาร์โค้ดเป็น Excel</title>
+<style>
+  :root { --brand:#1f6feb; --ok:#1a7f37; --warn:#b54708; --err:#cf222e; --bg:#f6f8fa; --card:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Sarabun", "Noto Sans Thai", sans-serif; background:var(--bg); color:var(--text); font-size:16px; }
+  header { background:var(--brand); color:#fff; padding:12px 16px; position:sticky; top:0; z-index:10; }
+  header h1 { margin:0; font-size:18px; }
+  .wrap { padding:12px; max-width:640px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  label { font-size:14px; color:var(--muted); display:block; margin-bottom:4px; }
+  select, input[type=text] { width:100%; padding:10px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > * { flex:1; }
+  button { padding:12px; font-size:16px; border:0; border-radius:10px; background:var(--brand); color:#fff; cursor:pointer; }
+  button.secondary { background:#eaeef2; color:var(--text); }
+  button.danger { background:var(--err); }
+  button.small { padding:6px 10px; font-size:14px; }
+  button.ok { background:var(--ok); }
+  button:disabled { opacity:.5; }
+  #reader { width:100%; border-radius:10px; overflow:hidden; background:#000; min-height:0; }
+  #reader video { border-radius:10px; }
+  .status { padding:10px; border-radius:8px; margin-top:8px; font-size:15px; display:none; }
+  .status.ok { display:block; background:#dafbe1; color:var(--ok); }
+  .status.warn { display:block; background:#fff8c5; color:var(--warn); font-weight:600; }
+  .status.err { display:block; background:#ffebe9; color:var(--err); }
+  .count { font-size:15px; color:var(--muted); margin:4px 0 8px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:8px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+  td.code { font-family: ui-monospace, Menlo, Consolas, monospace; word-break:break-all; }
+  .muted { color:var(--muted); font-size:13px; }
+  .hint { font-size:13px; color:var(--muted); margin-top:6px; }
+</style>
+</head>
+<body>
+<header><h1>สแกนบาร์โค้ดเป็น Excel</h1></header>
+
+<div class="wrap">
+
+  <!-- โปรเจกต์ -->
+  <div class="card">
+    <label for="projectSelect">โปรเจกต์</label>
+    <div class="row">
+      <select id="projectSelect"></select>
+      <button class="secondary small" id="renameBtn">เปลี่ยนชื่อ</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="secondary" id="newProjectBtn">+ โปรเจกต์ใหม่</button>
+      <button class="secondary danger" id="deleteProjectBtn" style="color:#fff">ลบโปรเจกต์</button>
+    </div>
+  </div>
+
+  <!-- กล้อง -->
+  <div class="card">
+    <div id="reader"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="camBtn">เปิดกล้องสแกน</button>
+    </div>
+    <div class="status" id="statusBox"></div>
+  </div>
+
+  <!-- หมายเหตุและพิมพ์รหัส -->
+  <div class="card">
+    <label for="noteInput">หมายเหตุ (ใช้กับการสแกนครั้งถัดไป ไม่บังคับ)</label>
+    <input type="text" id="noteInput" placeholder="เช่น ชั้น A, ล็อต 3">
+    <div style="height:8px"></div>
+    <label for="manualInput">หรือพิมพ์รหัสเอง</label>
+    <div class="row">
+      <input type="text" id="manualInput" inputmode="text" autocomplete="off" placeholder="พิมพ์รหัสแล้วกดเพิ่ม">
+      <button class="small" id="manualAddBtn" style="flex:0 0 auto">เพิ่ม</button>
+    </div>
+  </div>
+
+  <!-- รายการ -->
+  <div class="card">
+    <div class="count" id="countLabel"></div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>#</th><th>รหัส</th><th>ชนิด</th><th>เวลา</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="ok" id="exportBtn">ส่งออก .xlsx</button>
+    </div>
+    <div class="hint">ส่งออกแล้วรายการยังอยู่ครบ หากต้องการเริ่มชุดใหม่ให้สร้างโปรเจกต์ใหม่</div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  const STORAGE_KEY = "barcode-app-v1";
+  const COOLDOWN_MS = 2000; // ตัดการอ่านซ้ำรัวๆ ของรหัสเดิมที่ยังอยู่ในกรอบกล้อง
+
+  // ---------- ที่เก็บข้อมูล ----------
+  let state = load();
+  let lastScanCode = null;
+  let lastScanAt = 0;
+  let html5Qr = null;
+  let camRunning = false;
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (s && Array.isArray(s.projects) && s.projects.length) return s;
+    } catch (e) {}
+    const p = newProjectObj("โปรเจกต์ 1");
+    return { projects: [p], currentId: p.id };
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      showStatus("บันทึกข้อมูลไม่สำเร็จ พื้นที่เก็บข้อมูลอาจเต็ม ให้ส่งออกไฟล์เพื่อสำรอง", "err");
+    }
+  }
+
+  function newProjectObj(name) {
+    return { id: "p" + Date.now() + Math.random().toString(36).slice(2, 6), name, createdAt: new Date().toISOString(), items: [] };
+  }
+
+  function current() {
+    return state.projects.find(p => p.id === state.currentId) || state.projects[0];
+  }
+
+  // ---------- แสดงผล ----------
+  let statusTimer = null;
+  function showStatus(msg, kind) {
+    const box = document.getElementById("statusBox");
+    box.className = "status " + (kind || "ok");
+    box.textContent = msg;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { box.className = "status"; }, kind === "warn" || kind === "err" ? 4000 : 2000);
+  }
+
+  function beep(kind) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = kind === "ok" ? 1100 : 300;
+      g.gain.value = 0.2;
+      o.start();
+      o.stop(ctx.currentTime + (kind === "ok" ? 0.12 : 0.35));
+    } catch (e) {}
+    if (navigator.vibrate) navigator.vibrate(kind === "ok" ? 60 : [120, 80, 120]);
+  }
+
+  function fmtTime(iso) {
+    const d = new Date(iso);
+    const pad = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function renderProjects() {
+    const sel = document.getElementById("projectSelect");
+    sel.innerHTML = state.projects.map(p =>
+      `<option value="${p.id}" ${p.id === state.currentId ? "selected" : ""}>${escapeHtml(p.name)} (${p.items.length})</option>`
+    ).join("");
+  }
+
+  function renderRows() {
+    const p = current();
+    const rows = document.getElementById("rows");
+    if (!p.items.length) {
+      rows.innerHTML = `<tr><td colspan="5" class="muted">ยังไม่มีรายการ</td></tr>`;
+    } else {
+      rows.innerHTML = p.items.map((it, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td class="code">${escapeHtml(it.code)}</td>
+          <td>${escapeHtml(it.type)}</td>
+          <td>${fmtTime(it.time).slice(11)}</td>
+          <td><button class="small danger" data-del="${escapeHtml(it.code)}">ลบ</button></td>
+        </tr>`).join("");
+    }
+    document.getElementById("countLabel").textContent = `ทั้งหมด ${p.items.length} รายการ`;
+  }
+
+  function renderAll() {
+    renderProjects();
+    renderRows();
+  }
+
+  // ---------- เพิ่มรหัส ----------
+  function addCode(code, type) {
+    code = String(code || "").trim();
+    if (!code) return false;
+    const p = current();
+    const dup = p.items.find(it => it.code === code);
+    if (dup) {
+      showStatus(`รหัส ${code} มีในโปรเจกต์นี้แล้ว (สแกนเมื่อ ${fmtTime(dup.time)}) ไม่บันทึกซ้ำ`, "warn");
+      beep("warn");
+      return false;
+    }
+    const note = document.getElementById("noteInput").value.trim();
+    p.items.push({ code, type: type || "พิมพ์เอง", time: new Date().toISOString(), note });
+    save();
+    renderAll();
+    document.getElementById("noteInput").value = "";
+    showStatus(`บันทึกแล้ว: ${code}`, "ok");
+    beep("ok");
+    return true;
+  }
+
+  document.getElementById("manualAddBtn").addEventListener("click", () => {
+    const input = document.getElementById("manualInput");
+    if (addCode(input.value, "พิมพ์เอง")) input.value = "";
+  });
+  document.getElementById("manualInput").addEventListener("keydown", e => {
+    if (e.key === "Enter") document.getElementById("manualAddBtn").click();
+  });
+
+  // ---------- กล้อง ----------
+  async function startCamera() {
+    if (typeof Html5Qrcode === "undefined") {
+      showStatus("โหลดตัวอ่านบาร์โค้ดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่", "err");
+      return;
+    }
+    if (!html5Qr) html5Qr = new Html5Qrcode("reader");
+    const cfg = { fps: 10, qrbox: (w, h) => ({ width: Math.floor(Math.min(w, h) * 0.8), height: Math.floor(Math.min(w, h) * 0.5) }) };
+    try {
+      await html5Qr.start({ facingMode: "environment" }, cfg, onScanSuccess, () => {});
+      camRunning = true;
+      document.getElementById("camBtn").textContent = "ปิดกล้อง";
+    } catch (err) {
+      showStatus("เปิดกล้องไม่ได้ ให้อนุญาตการใช้กล้องในเบราว์เซอร์ หรือใช้ช่องพิมพ์รหัสแทน", "err");
+    }
+  }
+
+  async function stopCamera() {
+    if (html5Qr && camRunning) {
+      try { await html5Qr.stop(); } catch (e) {}
+    }
+    camRunning = false;
+    document.getElementById("camBtn").textContent = "เปิดกล้องสแกน";
+  }
+
+  function onScanSuccess(decodedText, decodedResult) {
+    const now = Date.now();
+    if (decodedText === lastScanCode && now - lastScanAt < COOLDOWN_MS) return;
+    lastScanCode = decodedText;
+    lastScanAt = now;
+    let type = "";
+    try { type = decodedResult.result.format.formatName || ""; } catch (e) {}
+    addCode(decodedText, type || "ไม่ทราบ");
+  }
+
+  document.getElementById("camBtn").addEventListener("click", () => {
+    camRunning ? stopCamera() : startCamera();
+  });
+
+  // ---------- โปรเจกต์ ----------
+  document.getElementById("projectSelect").addEventListener("change", e => {
+    state.currentId = e.target.value;
+    save();
+    renderAll();
+  });
+
+  document.getElementById("newProjectBtn").addEventListener("click", () => {
+    const name = prompt("ชื่อโปรเจกต์ใหม่", "โปรเจกต์ " + (state.projects.length + 1));
+    if (!name || !name.trim()) return;
+    const p = newProjectObj(name.trim());
+    state.projects.push(p);
+    state.currentId = p.id;
+    save();
+    renderAll();
+  });
+
+  document.getElementById("renameBtn").addEventListener("click", () => {
+    const p = current();
+    const name = prompt("เปลี่ยนชื่อโปรเจกต์", p.name);
+    if (!name || !name.trim()) return;
+    p.name = name.trim();
+    save();
+    renderAll();
+  });
+
+  document.getElementById("deleteProjectBtn").addEventListener("click", () => {
+    const p = current();
+    if (!confirm(`ลบโปรเจกต์ "${p.name}" และรายการ ${p.items.length} รายการ ถาวร?\n(ควรส่งออกไฟล์ก่อน)`)) return;
+    state.projects = state.projects.filter(x => x.id !== p.id);
+    if (!state.projects.length) {
+      const np = newProjectObj("โปรเจกต์ 1");
+      state.projects.push(np);
+    }
+    state.currentId = state.projects[0].id;
+    save();
+    renderAll();
+  });
+
+  // ---------- ลบรายการ ----------
+  document.getElementById("rows").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-del]");
+    if (!btn) return;
+    const p = current();
+    const code = btn.getAttribute("data-del");
+    if (!confirm(`ลบรหัส ${code} ออกจากรายการ?`)) return;
+    p.items = p.items.filter(it => it.code !== code);
+    save();
+    renderAll();
+  });
+
+  // ---------- ส่งออก Excel ----------
+  function safeFileName(s) {
+    return s.replace(/[\\/:*?"<>|\[\]]/g, "_").trim() || "barcode";
+  }
+
+  function buildWorkbook(p) {
+    const header = ["ลำดับ", "รหัส", "ชนิด", "เวลา", "หมายเหตุ"];
+    const data = p.items.map((it, i) => [i + 1, String(it.code), it.type, fmtTime(it.time), it.note || ""]);
+    const ws = XLSX.utils.aoa_to_sheet([header, ...data]);
+    // บังคับคอลัมน์รหัสเป็นข้อความ เพื่อไม่ให้ Excel ตัดเลข 0 นำหน้า หรือแปลงเป็นเลขวิทยาศาสตร์
+    for (let r = 1; r <= data.length; r++) {
+      const cell = ws["B" + (r + 1)];
+      if (cell) { cell.t = "s"; cell.z = "@"; }
+    }
+    ws["!cols"] = [{ wch: 8 }, { wch: 22 }, { wch: 14 }, { wch: 20 }, { wch: 24 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, safeFileName(p.name).slice(0, 31) || "Sheet1");
+    return wb;
+  }
+
+  document.getElementById("exportBtn").addEventListener("click", async () => {
+    const p = current();
+    if (!p.items.length) { showStatus("ยังไม่มีรายการให้ส่งออก", "warn"); return; }
+    if (typeof XLSX === "undefined") { showStatus("โหลดตัวสร้าง Excel ไม่สำเร็จ", "err"); return; }
+    const today = new Date();
+    const pad = n => String(n).padStart(2, "0");
+    const fileName = `${safeFileName(p.name)}_${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}.xlsx`;
+    const wb = buildWorkbook(p);
+    const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    const file = new File([out], fileName, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+
+    // บนมือถือให้เปิดเมนูแชร์ของระบบ (LINE, Drive, Excel ฯลฯ)
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: p.name });
+        showStatus("ส่งออกแล้ว", "ok");
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return; // ผู้ใช้ยกเลิกเอง
+      }
+    }
+    XLSX.writeFile(wb, fileName);
+    showStatus("ดาวน์โหลดไฟล์แล้ว", "ok");
+  });
+
+  // ---------- เริ่มต้น ----------
+  renderAll();
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    });
+  }
+  window.addEventListener("pagehide", () => { if (camRunning) stopCamera(); });
+})();
+</script>
+</body>
+</html>

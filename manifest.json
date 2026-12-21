@@ -1,0 +1,9 @@
+{
+  "name": "สแกนบาร์โค้ดเป็น Excel",
+  "short_name": "สแกนบาร์โค้ด",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f8fa",
+  "theme_color": "#1f6feb",
+  "lang": "th"
+}
