@@ -67,7 +67,11 @@
     <div id="reader"></div>
     <div class="row" style="margin-top:10px">
       <button id="camBtn">เปิดกล้องสแกน</button>
+      <button class="secondary" id="photoBtn">📷 ถ่ายรูปแล้วอ่าน</button>
     </div>
+    <div class="hint">ถ้าสแกนสดไม่ติด ให้ถ่ายรูปแล้วอ่าน ถ่ายให้ใกล้ประมาณ 15–20 ซม. และแตะจอที่รหัสก่อนกดชัตเตอร์</div>
+    <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none">
+    <div id="photo-helper" style="display:none"></div>
     <div class="status" id="statusBox"></div>
   </div>
 
@@ -300,6 +304,31 @@
 
   document.getElementById("camBtn").addEventListener("click", () => {
     camRunning ? stopCamera() : startCamera();
+  });
+
+  // ---------- อ่านจากรูปถ่าย (แม่นกว่าสแกนสดบางเครื่อง) ----------
+  const photoInput = document.getElementById("photoInput");
+  document.getElementById("photoBtn").addEventListener("click", () => {
+    if (camRunning) stopCamera();
+    photoInput.click();
+  });
+  photoInput.addEventListener("change", async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (typeof Html5Qrcode === "undefined") {
+      showStatus("โหลดตัวอ่านบาร์โค้ดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่", "err");
+      return;
+    }
+    showStatus("กำลังอ่านรูป...", "ok");
+    try {
+      const reader = new Html5Qrcode("photo-helper");
+      const text = await reader.scanFile(file, false);
+      addCode(text, "รูปถ่าย");
+    } catch (err) {
+      showToast("อ่านรูปไม่ได้", "ลองถ่ายใหม่ให้ชัดขึ้นและใกล้ขึ้น", "warn");
+      showStatus("อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่ให้ชัดขึ้นหรือพิมพ์รหัสเอง", "err");
+    }
   });
 
   // ---------- โปรเจกต์ ----------
