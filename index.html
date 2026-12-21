@@ -236,7 +236,16 @@
       return;
     }
     if (!html5Qr) html5Qr = new Html5Qrcode("reader");
-    const cfg = { fps: 10, qrbox: (w, h) => ({ width: Math.floor(Math.min(w, h) * 0.8), height: Math.floor(Math.min(w, h) * 0.5) }) };
+    // รองรับทั้ง QR Code และบาร์โค้ดทั่วไป; กรอบสแกนเป็นสี่เหลี่ยมจัตุรัสเพื่อให้ QR อยู่ในกรอบพอดี
+    const F = Html5QrcodeSupportedFormats;
+    const cfg = {
+      fps: 10,
+      formatsToSupport: [F.QR_CODE, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.CODABAR, F.DATA_MATRIX],
+      qrbox: (w, h) => {
+        const side = Math.floor(Math.min(w, h) * 0.75);
+        return { width: side, height: side };
+      }
+    };
     try {
       await html5Qr.start({ facingMode: "environment" }, cfg, onScanSuccess, () => {});
       camRunning = true;
